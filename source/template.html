@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- No network access of any kind is allowed from this page: the key cannot leave your computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guild Wars – Key Card Maker</title>
+<style>
+  :root {
+    /* card trim size in mm */
+    --w: 63;
+    --h: 88;
+    --bleed: 2;   /* art printed past the cut line, so a slightly-off cut shows no white edge */
+    --pad: 7;     /* room around the card for the crop marks */
+    /* one "card millimetre": enlarged on screen, exactly 1mm on paper */
+    --u: max(1.15mm, min(2.2mm, calc((100vh - 100px) / 92), calc((100vw - 500px) / 139)));
+    --gold: #e9c877;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* otherwise any "display" set below would show hidden things again */
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+    padding: 24px;
+    background: radial-gradient(ellipse at 70% 40%, #33203a 0%, #17101c 60%, #0d0911 100%) fixed;
+    color: #eadfce;
+    font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  body:not([data-view=card]) { align-items: flex-start; }
+  body:not([data-view=menu]) .menu, body:not([data-view=help]) .help { display: none; }
+  body[data-view=menu] .controls, body[data-view=menu] .stage,
+  body[data-view=help] .controls, body[data-view=help] .stage { display: none; }
+  body[data-view=card] .only-sheet, body[data-view=sheet] .only-card { display: none; }
+  h1, h2 { font-family: "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: .04em; color: var(--gold); }
+  p a, li a, .note a { color: var(--gold); }
+
+  /* ---------- menu ---------- */
+  .menu { width: min(1120px, 100%); }
+  .menuhead { margin-bottom: 8px; text-align: center; }
+  .menulogo { display: block; width: min(420px, 80%); aspect-ratio: 1100 / 321; margin: 0 auto; }
+  .menuhead h1 { margin: 6px 0 4px; font-size: 30px; font-weight: 600; }
+  .menuhead p { margin: 0 auto 18px; max-width: 560px; color: #b5a797; }
+  #search { display: block; max-width: 360px; margin: 0 auto; }
+  .menulinks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin-top: 14px; }
+  .menulinks a { margin: 0; font-size: 14px; }
+  .shelf h2 {
+    display: flex; align-items: center; gap: 14px;
+    margin: 30px 0 14px;
+    font-size: 15px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+  }
+  .shelf h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(to right, var(--gold), transparent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 18px 16px; }
+  .tile { display: block; color: inherit; text-decoration: none; text-align: center; font-size: 13px; line-height: 1.3; }
+  .tile img {
+    display: block; width: 100%; aspect-ratio: 250 / 358; object-fit: cover;
+    margin-bottom: 7px;
+    border: 1px solid #56445c; border-radius: 9px;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .5);
+    transition: transform .12s, border-color .12s;
+  }
+  .tile:hover img, .tile:focus-visible img { transform: translateY(-3px); border-color: var(--gold); }
+  .tile:focus-visible { outline: none; }
+  .tile:hover span, .tile:focus-visible span { color: var(--gold); }
+  .nomatch { margin-top: 40px; text-align: center; color: #b5a797; }
+  .menufoot { margin: 40px 0 10px; text-align: center; font-size: 12px; color: #8d8073; }
+
+  /* ---------- controls ---------- */
+  .controls { width: 340px; }
+  .backlink { display: inline-block; margin-bottom: 12px; color: var(--gold); font-size: 13px; text-decoration: none; }
+  .backlink:hover { text-decoration: underline; }
+  .toplinks { display: flex; justify-content: space-between; }
+  .controls h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; line-height: 1.2; }
+  .controls p { margin: 0 0 18px; color: #b5a797; font-size: 13px; }
+  .field { display: block; margin-bottom: 14px; }
+  .field > span, summary { display: block; margin-bottom: 5px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #b5a797; }
+  input[type=text], select, textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid #56445c;
+    border-radius: 6px;
+    background: #120c16;
+    color: #fff5d6;
+    font: inherit;
+  }
+  textarea { height: 150px; resize: vertical; font-size: 13px; }
+  #key { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; font-size: 16px; letter-spacing: .04em; }
+  input[type=text]:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .warn { display: block; margin-top: 6px; font-size: 13px; color: #ffb45e; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 10px; font-size: 14px; cursor: pointer; }
+  .check input { margin-top: 4px; accent-color: var(--gold); }
+  details { margin: 16px 0 14px; }
+  summary { display: list-item; margin-bottom: 10px; cursor: pointer; color: var(--gold); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 18px; }
+  button {
+    padding: 10px 13px;
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    background: var(--gold);
+    color: #1c1220;
+    font: 600 15px "Segoe UI", system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--gold); }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .4; filter: none; cursor: default; }
+  .status { display: block; margin: -8px 0 16px; font-size: 13px; color: #cfc2b0; }
+  .status.warn { color: #ffb45e; }
+  details p { margin-bottom: 12px; }
+  details .status { margin: 10px 0 0; }
+  /* the cards on the sheet */
+  .queue { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: card; }
+  .queue li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #3d2f43; counter-increment: card; }
+  .queue li::before { content: counter(card); min-width: 1.2em; font-size: 12px; color: #8d8073; }
+  .queue div { flex: 1; min-width: 0; }
+  .queue b { display: block; font-size: 14px; font-weight: 600; }
+  .queue code { display: block; font: 12px Consolas, "Cascadia Mono", "Courier New", monospace; color: #b5a797; }
+  .queue .warn { margin-top: 2px; font-size: 12px; }
+  .queue button { padding: 2px 10px; font-size: 16px; }
+  .note { padding: 10px 12px; border-left: 3px solid var(--gold); background: rgba(233, 200, 119, .08); font-size: 13px; color: #cfc2b0; }
+  .note + .note { margin-top: 10px; }
+
+  /* ---------- guide ---------- */
+  .help { width: min(760px, 100%); }
+  .help h1 { margin: 0 0 6px; font-size: 28px; font-weight: 600; }
+  .help h2 { margin: 30px 0 10px; font-size: 19px; font-weight: 600; }
+  .help p, .help ul, .help ol { margin: 0 0 12px; }
+  .help ul, .help ol { padding-left: 22px; }
+  .help li { margin-bottom: 6px; }
+  .help .lead { color: #b5a797; }
+
+  /* ---------- card faces ---------- */
+  .stage { display: flex; align-items: flex-start; gap: calc(5 * var(--u)); }
+  .sheet {
+    /* bleed and crop-mark room on the left/right; switched off on the folding edge */
+    --bl: var(--bleed); --br: var(--bleed);
+    --pl: var(--pad);   --pr: var(--pad);
+    position: relative;
+    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, .65));
+  }
+  .sheet::before {
+    content: attr(data-side);
+    display: block;
+    margin-bottom: 8px;
+    font-size: 11px; letter-spacing: .25em; text-align: center; color: #b5a797;
+  }
+  .bleed {
+    position: relative;
+    width: calc((var(--w) + var(--bl) + var(--br)) * var(--u));
+    height: calc((var(--h) + 2 * var(--bleed)) * var(--u));
+    overflow: hidden;
+    background: #1a1020;
+    /* on screen: show the card as it looks after cutting */
+    clip-path: inset(calc(var(--bleed) * var(--u)) round calc(3 * var(--u)));
+  }
+  .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .shade {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 38%;
+    background: linear-gradient(to top, rgba(10, 5, 14, .96) 0%, rgba(10, 5, 14, .8) 30%, rgba(10, 5, 14, 0) 100%);
+  }
+  /* "framed" fronts: the store picture sits in a frame above the key, on a blurred copy of itself */
+  .picwrap {
+    display: none; justify-content: center;
+    position: absolute;
+    top: calc((var(--bleed) + 4) * var(--u));
+    bottom: calc((var(--bleed) + 18.4) * var(--u));
+    left: calc((var(--bl) + 3.5) * var(--u));
+    right: calc((var(--br) + 3.5) * var(--u));
+  }
+  .pic {
+    height: 100%; min-width: 0; max-width: 100%;
+    aspect-ratio: var(--ar, .7); object-fit: cover;
+    border: calc(.25 * var(--u)) solid rgba(233, 200, 119, .85);
+    border-radius: calc(2.4 * var(--u));
+    box-shadow: 0 calc(1 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, .85);
+  }
+  .framed .picwrap { display: flex; }
+  .framed > .art, .backart { filter: blur(calc(2.5 * var(--u))) saturate(1.15); transform: scale(1.2); }
+  .framed .shade { height: 100%; background: linear-gradient(to bottom, rgba(12, 6, 16, .35) 0%, rgba(12, 6, 16, .8) 100%); }
+  .keypanel {
+    position: absolute;
+    left: calc((var(--bl) + 3.5) * var(--u));
+    right: calc((var(--br) + 3.5) * var(--u));
+    bottom: calc((var(--bleed) + 4) * var(--u));
+  }
+  .label {
+    display: flex; align-items: center; gap: calc(2 * var(--u));
+    margin-bottom: calc(1.3 * var(--u));
+    font: 700 calc(2.1 * var(--u))/1 "Palatino Linotype", Palatino, Georgia, serif;
+    letter-spacing: .34em;
+    color: var(--gold);
+    text-shadow: 0 0 calc(1 * var(--u)) #000;
+    white-space: nowrap;
+  }
+  .label::before, .label::after { content: ""; flex: 1; height: calc(.2 * var(--u)); }
+  .label::before { background: linear-gradient(to right, transparent, var(--gold)); }
+  .label::after  { background: linear-gradient(to left,  transparent, var(--gold)); }
+  .label span { margin-right: -.34em; }
+  .keybox {
+    height: calc(8.4 * var(--u));
+    padding: 0 calc(1.6 * var(--u));
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    border: calc(.25 * var(--u)) solid rgba(233, 200, 119, .85);
+    border-radius: calc(1.3 * var(--u));
+    background: rgba(12, 7, 16, .78);
+  }
+  .keyout {
+    display: inline-block;
+    white-space: nowrap;
+    font: 700 calc(var(--fs, 3.3) * var(--u))/1 Consolas, "Cascadia Mono", "Courier New", monospace;
+    letter-spacing: .03em;
+    color: #fff5d6;
+  }
+  .keyout.placeholder { opacity: .35; }
+  /* blank write-on panel for filling in the key by hand */
+  .hand .keybox { background: rgba(250, 244, 228, .94); border-color: var(--gold); }
+  .hand .keyout { display: none; }
+
+  /* ---------- back ---------- */
+  .backshade {
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(14, 7, 18, .5) 0%, rgba(14, 7, 18, .8) 30%, rgba(12, 6, 16, .9) 100%);
+  }
+  .backin {   /* the trim area of the back */
+    position: absolute;
+    top: calc(var(--bleed) * var(--u)); bottom: calc(var(--bleed) * var(--u));
+    left: calc(var(--bl) * var(--u));   right: calc(var(--br) * var(--u));
+    display: flex; flex-direction: column;
+    padding: calc(5.2 * var(--u)) calc(5.6 * var(--u)) calc(4.8 * var(--u));
+  }
+  .frame {
+    position: absolute; inset: calc(2.4 * var(--u));
+    border: calc(.2 * var(--u)) solid rgba(233, 200, 119, .7);
+    border-radius: calc(1.8 * var(--u));
+  }
+  .logo { display: block; width: 100%; aspect-ratio: 1100 / 321; margin-bottom: calc(1.6 * var(--u)); }
+  .backin .label {
+    font-size: calc(1.75 * var(--u)); line-height: 1.3; letter-spacing: .26em;
+    margin-bottom: calc(3 * var(--u));
+    white-space: normal; text-align: center; text-wrap: balance;
+  }
+  .backin .label.wrapped { justify-content: center; }
+  .backin .label.wrapped::before, .backin .label.wrapped::after { display: none; }
+  .backin .label::before, .backin .label::after { min-width: calc(2 * var(--u)); }
+  .backin .label span { margin-right: -.26em; }
+  .redeem {
+    margin: 0 0 calc(2.2 * var(--u));
+    font: 700 calc(2.9 * var(--u))/1 "Palatino Linotype", Palatino, Georgia, serif;
+    letter-spacing: .06em; text-align: center; color: #fff5d6;
+  }
+  .steps {
+    flex: 1 1 0; min-height: 0;
+    display: flex; flex-direction: column; justify-content: center;
+    gap: calc(.62em);
+    margin: 0; padding: 0; list-style: none;
+    counter-reset: step;
+    font: calc(var(--sfs, 2.6) * var(--u))/1.28 "Segoe UI", system-ui, Arial, sans-serif;
+    color: #efe6d6;
+  }
+  .steps li { position: relative; padding-left: 2.05em; counter-increment: step; }
+  .steps li::before {
+    content: counter(step);
+    position: absolute; left: 0; top: -.04em;
+    width: 1.4em; height: 1.4em; border-radius: 50%;
+    background: var(--gold); color: #1c1220;
+    font: 700 1em/1.4em "Palatino Linotype", Palatino, Georgia, serif;
+    text-align: center;
+  }
+  .foot { margin-top: calc(2 * var(--u)); text-align: center; text-wrap: balance; }
+  .req {
+    padding-top: calc(1.6 * var(--u));
+    border-top: calc(.2 * var(--u)) solid;
+    border-image: linear-gradient(to right, transparent, var(--gold), transparent) 1;
+    font: 600 calc(1.7 * var(--u))/1.3 "Segoe UI", system-ui, Arial, sans-serif;
+    letter-spacing: .04em; color: var(--gold);
+  }
+  .fine {
+    margin-top: calc(1.2 * var(--u));
+    font: calc(1.3 * var(--u))/1.3 "Segoe UI", system-ui, Arial, sans-serif;
+    color: rgba(239, 230, 214, .62);
+  }
+  .req:empty, .fine:empty { display: none; }
+
+  /* crop marks, fold marks + scale check: paper only */
+  .mark, .fold { position: absolute; display: none; }
+  .mark { background: #000; }
+  .mark.h { height: .2mm; width: calc(5 * var(--u)); }
+  .mark.v { width: .2mm; height: calc(5 * var(--u)); }
+  .mark.h.l { left: 0; }  .mark.h.r { right: 0; }
+  .mark.v.t { top: 0; }   .mark.v.b { bottom: 0; }
+  .mark.h.t { top: calc((var(--pad) + var(--bleed)) * var(--u)); }
+  .mark.h.b { bottom: calc((var(--pad) + var(--bleed)) * var(--u)); }
+  .mark.v.l { left: calc((var(--pl) + var(--bl)) * var(--u)); }
+  .mark.v.r { right: calc((var(--pr) + var(--br)) * var(--u)); }
+  .fold { left: 0; height: calc(5 * var(--u)); border-left: .2mm dashed #000; }
+  .fold.t { top: 0; }  .fold.b { bottom: 0; }
+  .scalecheck { display: none; }
+  /* corner arcs for rounding with scissors, paper only: a dark line just outside the rounded corner
+     and a white one around it, so that one of the two shows up on any picture */
+  .arcs {
+    display: none;
+    position: absolute;
+    top: calc(var(--bleed) * var(--u) - .4mm); bottom: calc(var(--bleed) * var(--u) - .4mm);
+    left: calc(var(--bl) * var(--u) - .4mm);   right: calc(var(--br) * var(--u) - .4mm);
+  }
+  .arcs i, .arcs i::before { border: solid; border-width: .2mm 0 0 .2mm; }
+  .arcs i {   /* drawn for the top left corner, mirrored for the other three */
+    position: absolute;
+    width: calc(3 * var(--u) + .4mm); height: calc(3 * var(--u) + .4mm);
+    border-color: #fff;
+    border-top-left-radius: calc(3 * var(--u) + .4mm);
+  }
+  .arcs i::before {
+    content: ""; position: absolute; inset: 0;
+    border-color: #000;
+    border-top-left-radius: calc(3 * var(--u) + .2mm);
+  }
+  .arcs i:nth-child(1) { top: 0; left: 0; }
+  .arcs i:nth-child(2) { top: 0; right: 0; transform: scaleX(-1); }
+  .arcs i:nth-child(3) { bottom: 0; left: 0; transform: scaleY(-1); }
+  .arcs i:nth-child(4) { bottom: 0; right: 0; transform: scale(-1); }
+
+  @page { size: A4 portrait; margin: 12mm; }
+  @media screen {
+    /* the pages only count on paper: on screen every front simply sits next to its own back */
+    .page, .pair { display: contents; }
+    .gap { display: none; }
+    .sheet { order: var(--o); }
+    body[data-view=sheet] { --u: max(1mm, min(1.5mm, calc((100vw - 500px) / 139))); }
+    body[data-view=sheet] .stage { display: grid; grid-template-columns: repeat(2, max-content); }
+  }
+  @media print {
+    :root { --u: 1mm; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { display: block; min-height: 0; padding: 0; background: #fff; color: #000; }
+    .controls, .menu, .help .backlink, .help .buttons { display: none; }
+    .help { width: auto; }
+    .help * { color: #000 !important; }
+    .help h2 { break-after: avoid; }
+    .help li { break-inside: avoid; }
+    .stage { display: block; }
+    /* one .page per side of paper, holding as many cards as fit (the script divides them) */
+    .page { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; break-after: page; }
+    .page:last-child { break-after: auto; }
+    .pair { display: flex; }
+    .gap { flex: none; width: calc((var(--w) + 2 * (var(--bleed) + var(--pad))) * var(--u)); }   /* an empty place in a row */
+    .sheet {
+      flex: none; filter: none; break-inside: avoid;
+      padding: calc(var(--pad) * var(--u)) calc(var(--pr) * var(--u)) calc(var(--pad) * var(--u)) calc(var(--pl) * var(--u));
+    }
+    .sheet::before { display: none; }
+    .bleed { clip-path: none; }
+    .mark { display: block; }
+    .keyout.placeholder { visibility: hidden; }
+    .scalecheck { display: block; flex: 0 0 100%; margin-top: 6mm; font: 8pt "Segoe UI", system-ui, sans-serif; text-align: center; }
+    .scalecheck i { display: block; width: 50mm; height: 2mm; margin: 0 auto 1mm; border: solid #000; border-width: 0 .2mm .2mm; }
+    .scalecheck p { display: none; margin: 3mm 0 0; }
+    body.corners .arcs, body.corners .scalecheck .arc-tip { display: block; }
+
+    /* double-sided: the backs on their own page, mirrored, so they line up when the sheet is flipped on its long edge */
+    .page.backs { flex-direction: row-reverse; }
+    body[data-layout=duplex] .scalecheck .duplex { display: block; }
+
+    /* fold & glue: front and back share one edge */
+    .pair .front { --br: 0; --pr: 0; }
+    .pair .back  { --bl: 0; --pl: 0; }
+    .pair .front .mark.r, .pair .back .mark.l { display: none; }
+    .pair .fold, body[data-layout=fold] .scalecheck .fold-tip { display: block; }
+  }
+</style>
+</head>
+<body data-view="menu" data-layout="fold">
+
+<div class="menu">
+  <div class="menuhead">
+    <img class="menulogo" id="menuLogo" alt="Guild Wars Reforged">
+    <h1>Key Card Maker</h1>
+    <p>Bought something in the Guild Wars store? Pick it below and turn its key into a printable collector’s card.</p>
+    <input type="text" id="search" placeholder="Search, e.g. costume" autocomplete="off" spellcheck="false">
+    <div class="menulinks">
+      <a class="backlink" href="#help">Printing &amp; finishing guide ›</a>
+      <a class="backlink sheetlink" href="#sheet" hidden></a>
+    </div>
+  </div>
+  <div id="shelves"></div>
+  <p class="nomatch" id="nomatch" hidden>Nothing in the list matches that search.</p>
+  <p class="menufoot">Fan-made tool, not an official product. Works offline; your key never leaves this computer.</p>
+</div>
+
+<div class="controls">
+  <div class="toplinks">
+    <a class="backlink" href="#">‹ All cards</a>
+    <a class="backlink sheetlink only-card" href="#sheet" hidden></a>
+  </div>
+
+  <div class="only-card">
+    <h1 id="cardTitle"></h1>
+    <p>Type your key, check the preview, print, cut along the marks.</p>
+
+    <label class="field">
+      <span>Your key</span>
+      <input type="text" id="key" maxlength="80" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
+             autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+      <small class="warn" id="keyWarn" role="status" hidden></small>
+    </label>
+
+    <label class="check"><input type="checkbox" id="auto" checked>
+      <span>Tidy up the key (capitals, dash every 5 characters)</span></label>
+    <label class="check"><input type="checkbox" id="hand">
+      <span>Print a blank panel instead, to write the key by hand</span></label>
+
+    <label class="field" style="margin-top:16px">
+      <span>Label above the key</span>
+      <input type="text" id="label" maxlength="24" value="ACCESS KEY" autocomplete="off" spellcheck="false">
+    </label>
+
+    <details>
+      <summary>Text on the back</summary>
+      <label class="field">
+        <span>Title under the logo</span>
+        <input type="text" id="tag" maxlength="70" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">
+        <span>Redeem steps (one per line)</span>
+        <textarea id="steps" spellcheck="false"></textarea>
+      </label>
+      <label class="field">
+        <span>Note under the steps</span>
+        <input type="text" id="req" maxlength="90" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">
+        <span>Fine print</span>
+        <input type="text" id="fine" maxlength="220" autocomplete="off" spellcheck="false">
+      </label>
+    </details>
+  </div>
+
+  <div class="only-sheet">
+    <h1>Print sheet</h1>
+    <p id="sheetInfo"></p>
+    <ol class="queue" id="queue"></ol>
+  </div>
+
+  <label class="field">
+    <span>Card size</span>
+    <select id="size">
+      <option value="63,88" selected>Trading card – 63 × 88 mm (best fit)</option>
+      <option value="54,85.6">Credit card – 54 × 85.6 mm</option>
+    </select>
+  </label>
+
+  <label class="field">
+    <span>Print layout</span>
+    <select id="layout">
+      <option value="fold" selected>Front + back on one sheet – fold &amp; glue</option>
+      <option value="duplex">Front + back on two pages – double-sided</option>
+      <option value="front">Front only</option>
+    </select>
+  </label>
+
+  <label class="check"><input type="checkbox" id="corners">
+    <span>Print corner arcs, to round the corners with scissors</span></label>
+
+  <div class="buttons">
+    <button type="button" id="print">Print card</button>
+    <button type="button" id="add" class="ghost only-card">Add to sheet</button>
+    <button type="button" id="clear" class="ghost only-card">Clear key</button>
+    <button type="button" id="empty" class="ghost only-sheet">Empty sheet</button>
+  </div>
+  <small class="status only-card" id="addMsg" role="status" hidden></small>
+
+  <details>
+    <summary>Cutting machine (Cricut)</summary>
+    <p>A file with the outlines of the cards as they are printed, so that a cutting machine can cut them out, rounded corners included. It holds no picture and no key. <a href="#help-cutter">How to use it ›</a></p>
+    <button type="button" id="cut" class="ghost">Download cut file (SVG)</button>
+    <small class="status" id="cutMsg" role="status" hidden></small>
+  </details>
+
+  <div class="note"><b>Private:</b> this page works offline and is blocked from making any network connection. Keys are never saved – they are gone, also from your sheet, when you close or reload the tab.</div>
+  <div class="note"><b>Printing:</b> set scale to 100% / “Actual size” and switch on “Background graphics”. The 50&nbsp;mm line printed under the card lets you check the scale with a ruler. <a href="#help">Printing &amp; finishing guide ›</a></div>
+</div>
+
+<div class="help">
+  <a class="backlink" id="helpBack" href="#">‹ Back</a>
+  <h1>Printing &amp; finishing guide</h1>
+  <p class="lead">From the preview on your screen to a card that looks and feels like a real one.</p>
+
+  <h2>Before you print</h2>
+  <ul>
+    <li><b>Redeem the key first.</b> Anyone who sees the front of the card can use a key that has not been redeemed yet.</li>
+    <li><b>Print at home.</b> A file or print job with the key on it should not go to a print shop. If you do use a shop, tick “Print a blank panel instead” and write the key on the card by hand afterwards.</li>
+    <li><b>Read the key once more.</b> The page warns when a key is not 25 characters long, but it cannot tell whether the characters are the right ones.</li>
+  </ul>
+
+  <h2>Paper</h2>
+  <ul>
+    <li>Matte or satin photo paper of 230–300 g/m² gives the best result. On plain office paper the dark backgrounds look dull and the sheet ripples. Glossy paper works too, but shows fingerprints and is hard to write on.</li>
+    <li><b>Fold &amp; glue:</b> ordinary photo paper, coated on one side, is all you need. Two layers glued together make a stiff card, also with a lighter paper of about 180 g/m².</li>
+    <li><b>Double-sided:</b> take paper that is coated on both sides (sold as double-sided photo paper). On the bare back of ordinary photo paper the print stays dull and blotchy.</li>
+    <li>Look up the heaviest paper your printer accepts. Thick paper often has to go in through the rear or manual feed.</li>
+  </ul>
+
+  <h2>Printer settings</h2>
+  <ul>
+    <li><b>Scale 100%</b> or “Actual size”, never “Fit to page”.</li>
+    <li><b>Paper size A4, margins “Default”</b>, “Headers and footers” off.</li>
+    <li><b>“Background graphics” on</b>, otherwise the pictures are left out.</li>
+    <li>In the printer’s own settings: the kind of paper that is really in the tray (for example “Photo paper matte”) and the best quality. Leave “Borderless” off, it enlarges the page a little.</li>
+  </ul>
+
+  <h2>A draft comes first</h2>
+  <ol>
+    <li>Print once on plain paper.</li>
+    <li>Measure the line under the first card. It must be exactly 50 mm; if it is not, the scale setting is wrong.</li>
+    <li>Double-sided: choose “Flip on long edge” and hold the draft up to the light. Front and back should cover each other. A shift of about a millimetre is normal for a home printer, and is hidden by the picture running past the cut line. If your printer cannot turn the paper itself, print the odd pages, put the sheets back in and print the even pages; the draft shows which way round they go in.</li>
+  </ol>
+
+  <h2>Cutting</h2>
+  <ul>
+    <li>Use a sharp craft knife, a steel ruler and a cutting mat. Scissors rarely give a straight edge.</li>
+    <li>Lay the ruler from one crop mark to the mark opposite and cut only as far as the card reaches, so that the other marks stay on the sheet for the next cuts.</li>
+    <li>The picture runs 2 mm past the cut line on every side. A cut that is slightly off leaves no white edge.</li>
+  </ul>
+
+  <h2>Fold &amp; glue</h2>
+  <ol>
+    <li>Cut the card out roughly, well outside the crop marks.</li>
+    <li>Score the fold: pull the back of the knife or an empty ballpoint along the ruler, from one dashed mark to the other. Fold with the print on the outside.</li>
+    <li>Glue the two halves together with a glue stick, double-sided adhesive film or spray glue; wet glue makes the paper ripple. Leave it under a few books for some minutes.</li>
+    <li>Only now cut along the solid marks, through both layers at once. That gives edges that are perfectly flush.</li>
+  </ol>
+
+  <h2>Rounded corners</h2>
+  <ul>
+    <li>A corner punch with a 3 mm radius (“R3”) is the quickest and neatest way.</li>
+    <li>Without one: tick “Print corner arcs” and cut each corner with small scissors along the inside of the dark arc, so that no line is left on the card.</li>
+  </ul>
+
+  <h2>Protecting the card</h2>
+  <ul>
+    <li>Let an inkjet print dry for a few hours before you stack or sleeve it. The ink is not waterproof.</li>
+    <li>The trading card size (63 × 88 mm) fits standard card sleeves and toploaders; the credit card size (54 × 85.6 mm) fits a wallet.</li>
+    <li>For a key written by hand, a fine permanent marker or a ballpoint holds best. Let it dry before the card goes into a sleeve.</li>
+  </ul>
+
+  <h2 id="help-cutter">Cutting machine (Cricut)</h2>
+  <p>A cutting machine can cut the cards out for you, rounded corners included. Under “Cutting machine”, next to the card or the sheet, “Download cut file” saves an SVG file with the outlines of the cards exactly where this page prints them on the A4 sheet. The file holds the outlines only: no picture and no key.</p>
+  <p>The machine does not look at the print. It cuts where the paper is supposed to be, which is accurate to about a millimetre – the reason for the test in step 6. Cricut’s “Print Then Cut” is more precise, but it only works when Cricut’s own program prints the sheet, and that would mean handing it the card with the key on it.</p>
+  <ol>
+    <li>Choose “Front only” or “double-sided” as the print layout and leave the corner arcs off. A fold &amp; glue card is cut after gluing, by hand.</li>
+    <li>Print the cards. Then download the cut file with the same card size, layout and number of cards still on the screen.</li>
+    <li>In Cricut Design Space, upload the SVG file and add it to the canvas. Look at its size: it must be the size this page showed when you downloaded the file. If it is not, type those numbers in. Do not move, rotate or ungroup anything; the operation is “Basic Cut”.</li>
+    <li>Press the print onto the mat, picture up and upright, with its top left corner exactly in the top left corner of the grid on the mat. A LightGrip mat does not tear the back of the paper.</li>
+    <li>Press “Make”. On the mat preview the design lies a quarter of an inch (6.35 mm) from the top and from the left. That is where Design Space puts it by itself, and where the file expects to be.</li>
+    <li>Test with the draft on plain paper. Every cut should run straight towards the crop marks. If all cuts are off in the same direction, drag the design that far the other way on the mat preview, and remember the correction for the real print.</li>
+    <li>For the real print pick the material setting of your paper, such as photo paper or heavy cardstock.</li>
+  </ol>
+  <p>One file serves every full page of a sheet. On a last page with fewer cards, the remaining outlines are simply cut out of blank paper.</p>
+  <p>Any other machine that reads SVG files can use the same file: the small square in it lies 6.35 mm from the left and from the top edge of the paper, and everything else follows from there.</p>
+
+  <div class="buttons"><button type="button" class="ghost" id="printHelp">Print this guide</button></div>
+</div>
+
+<div class="stage">
+  <div class="sheet front" data-side="FRONT">
+    <div class="bleed" id="card">
+      <img class="art" id="art" alt="">
+      <div class="shade"></div>
+      <div class="picwrap"><img class="pic" id="pic" alt=""></div>
+      <div class="keypanel">
+        <div class="label"><span id="labelOut">ACCESS KEY</span></div>
+        <div class="keybox"><span class="keyout" id="keyOut"></span></div>
+      </div>
+      <div class="arcs"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <i class="mark h t l"></i><i class="mark h t r"></i><i class="mark h b l"></i><i class="mark h b r"></i>
+    <i class="mark v t l"></i><i class="mark v t r"></i><i class="mark v b l"></i><i class="mark v b r"></i>
+  </div>
+
+  <div class="scalecheck">
+    <i></i>this line is 50 mm at 100% scale
+    <p class="fold-tip">Fold on the dashed line · glue the two halves together · then cut along the solid marks</p>
+    <p class="duplex">Print double-sided, flipping on the long edge · cut along the marks</p>
+    <p class="arc-tip">Then round each corner: cut along the inside of the dark arc, so no line is left on the card</p>
+  </div>
+
+  <div class="sheet back" data-side="BACK">
+    <div class="bleed">
+      <img class="art backart" id="backArt" alt="">
+      <div class="backshade"></div>
+      <div class="backin">
+        <div class="frame"></div>
+        <img class="logo" id="logo" alt="Guild Wars Reforged">
+        <div class="label"><span class="tagout" id="tagOut"></span></div>
+        <h2 class="redeem">How to redeem your key</h2>
+        <ol class="steps" id="stepsOut"></ol>
+        <div class="foot">
+          <div class="req" id="reqOut"></div>
+          <div class="fine" id="fineOut"></div>
+        </div>
+      </div>
+      <div class="arcs"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <i class="mark h t l"></i><i class="mark h t r"></i><i class="mark h b l"></i><i class="mark h b r"></i>
+    <i class="mark v t l"></i><i class="mark v t r"></i><i class="mark v b l"></i><i class="mark v b r"></i>
+    <i class="fold t"></i><i class="fold b"></i>
+  </div>
+</div>
+
+<script>
+(function () {
+  // the store's items, in store order (filled in by source/build.py from source/products.json)
+  var PRODUCTS = /*__PRODUCTS__*/[];
+  var CATEGORIES = [
+    ['games', 'Games'], ['addons', 'DLC'], ['character', 'Character and Account Services'],
+    ['unlock_packs', 'Unlock Packs'], ['costumes', 'Costumes']
+  ];
+
+  // default back-of-card text per kind of item; everything stays editable on the page
+  var ADD_KEY = [
+    'Start Guild Wars Reforged and log in to your account.',
+    'On the character selection screen, press “Edit Account”.',
+    'Click “Manage Access Keys”, then “Add Key”.',
+    'Enter the 25-character key from the front of this card and confirm.'
+  ];
+  var STEPS = {
+    upgrade: ADD_KEY.concat('The game lists the new features added to your account.'),
+    afterlife: ADD_KEY.concat('The game lists your new features. Xotecha awaits!'),
+    costume: ADD_KEY.concat('Speak to a Costume Maker, for example in Lion’s Arch or Kamadan, to receive your costume.'),
+    game: [
+      'Download Guild Wars Reforged from guildwars.com and start it.',
+      'On the login screen, choose to create a new account.',
+      'Enter the 25-character key from the front of this card.',
+      'Fill in your email address and a password.',
+      'Create your first character and step into Tyria!'
+    ]
+  };
+  var NOTE = 'Requires Guild Wars® Reforged · Not for Steam accounts';
+  var NOTE_GAME = 'One key, one account · Not for Steam accounts';
+  var FINE = 'Guild Wars and Guild Wars Reforged are trademarks of NCSOFT Corporation. Artwork © ArenaNet. Fan-made collector’s card, not an official product.';
+
+  var MAX_FS = 3.3;        // key text height in card-mm; shrinks automatically for long keys
+  var MAX_STEP_FS = 2.6;   // same for the redeem steps on the back
+  var MIN_STEP_FS = 1.3;
+  var PLACEHOLDER = 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX';
+  var KEY_LENGTH = 25;     // letters and digits in a Guild Wars key, dashes not counted
+  var BLEED = 2, PAD = 7;  // mm, as --bleed and --pad in the style sheet
+  var TITLES = { menu: 'Guild Wars – Key Card Maker', sheet: 'Guild Wars – Key Card Sheet', help: 'Guild Wars – Key Card Printing Guide' };
+  var $ = function (id) { return document.getElementById(id); };
+  var key = $('key'), auto = $('auto'), hand = $('hand'), label = $('label'), size = $('size'), layout = $('layout');
+  var corners = $('corners'), printButton = $('print'), addMsg = $('addMsg'), cutButton = $('cut'), cutMsg = $('cutMsg');
+  var tag = $('tag'), steps = $('steps'), req = $('req'), fine = $('fine'), search = $('search');
+  var card = $('card'), keyOut = $('keyOut'), labelOut = $('labelOut'), keyWarn = $('keyWarn');
+  var tagOut = $('tagOut'), stepsOut = $('stepsOut'), reqOut = $('reqOut'), fineOut = $('fineOut');
+  var arts = [$('art'), $('backArt'), $('pic')];
+  var stage = document.querySelector('.stage'), scalecheck = document.querySelector('.scalecheck');
+  var live = { front: document.querySelector('.sheet.front'), back: document.querySelector('.sheet.back') };   // the card being edited
+  var sheet = [];   // finished copies of it, waiting to be printed together; like the key itself, kept in memory only
+  var shown = [];   // the cards that are in the stage now
+  var images = null, current = null;
+
+  function tidy(raw) {
+    var groups = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').match(/.{1,5}/g);
+    return groups ? groups.join('-') : '';
+  }
+
+  function keyText() { return auto.checked ? tidy(key.value) : key.value.trim(); }
+
+  function fitKey(front) {
+    var keybox = front.querySelector('.keybox'), out = front.querySelector('.keyout');
+    out.style.setProperty('--fs', MAX_FS);
+    var cs = getComputedStyle(keybox);
+    var room = keybox.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var need = out.getBoundingClientRect().width;
+    if (need > room && need > 0) out.style.setProperty('--fs', (MAX_FS * room / need * 0.98).toFixed(3));
+  }
+
+  function fitSteps(back) {
+    var list = back.querySelector('.steps'), first = list.firstElementChild, last = list.lastElementChild;
+    if (!first) return;
+    for (var fs = MAX_STEP_FS; fs >= MIN_STEP_FS; fs -= 0.05) {
+      list.style.setProperty('--sfs', fs.toFixed(2));
+      var need = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+      if (need <= list.clientHeight * 0.97) break;
+    }
+  }
+
+  // a long title on the back gets the full width: the side lines are dropped to make room
+  function fitTag(back) {
+    var out = back.querySelector('.tagout'), box = out.parentNode;
+    box.classList.remove('wrapped');
+    box.classList.toggle('wrapped', out.offsetHeight > 2 * parseFloat(getComputedStyle(out).fontSize));
+  }
+
+  function fit() {
+    shown.forEach(function (c) {
+      fitKey(c.front);
+      if (c.back.isConnected) { fitTag(c.back); fitSteps(c.back); }   // "front only" leaves the backs out
+    });
+  }
+
+  // a typo is the easiest mistake to make on a printed card: say so when the length is off
+  function checkKey() {
+    var count = key.value.replace(/[^A-Za-z0-9]/g, '').length;
+    keyWarn.hidden = hand.checked || !count || count === KEY_LENGTH;
+    keyWarn.textContent = count + (count === 1 ? ' character' : ' characters') + ' typed – a Guild Wars key has ' +
+      KEY_LENGTH + '. Check it for a typo before you print.';
+  }
+
+  function render() {
+    var text = keyText();
+    keyOut.textContent = text || PLACEHOLDER;
+    keyOut.classList.toggle('placeholder', !text);
+    checkKey();
+    labelOut.textContent = label.value;
+    card.classList.toggle('hand', hand.checked);
+
+    tagOut.textContent = tag.value.trim();
+    stepsOut.textContent = '';
+    steps.value.split('\n').forEach(function (line) {
+      if (!line.trim()) return;
+      var li = document.createElement('li');
+      li.textContent = line.trim();
+      stepsOut.appendChild(li);
+    });
+    reqOut.textContent = req.value.trim();
+    fineOut.textContent = fine.value.trim();
+    fit();
+  }
+
+  // ----- pages -----
+  // how many cards fit on one side of A4: 186 × 273 mm inside the margins, less the room for the scale line
+  function perRow() {
+    var w = +size.value.split(',')[0], edge = BLEED + PAD;
+    return Math.max(1, Math.floor(186 / (layout.value === 'fold' ? 2 * (w + edge) : w + 2 * edge)));
+  }
+
+  function perPage() {
+    var h = +size.value.split(',')[1];
+    return perRow() * Math.max(1, Math.floor((273 - 28) / (h + 2 * (BLEED + PAD))));
+  }
+
+  function addTo(parent, className) {
+    var el = document.createElement('div');
+    el.className = className;
+    return parent.appendChild(el);
+  }
+
+  // empty places keep the cards of a row that is not full where they are on a full page:
+  // the mirrored backs and the cut file count on that
+  function fillRow(page, cards, cols) {
+    for (; cards % cols; cards++) addTo(page, 'gap');
+  }
+
+  // puts the cards of this view in the stage, divided over pages the way they are printed
+  function arrange() {
+    var wh = size.value.split(','), mode = layout.value, view = document.body.dataset.view;
+    document.documentElement.style.setProperty('--w', wh[0]);
+    document.documentElement.style.setProperty('--h', wh[1]);
+    document.body.dataset.layout = mode;
+    document.body.classList.toggle('corners', corners.checked);
+
+    shown = view === 'sheet' ? sheet : view === 'card' ? [live] : [];
+    stage.textContent = '';
+    for (var i = 0, per = perPage(), cols = Math.min(perRow(), shown.length); i < shown.length; i += per) {
+      var group = shown.slice(i, i + per), page = addTo(stage, 'page');
+      group.forEach(function (c, n) {
+        c.front.style.setProperty('--o', 2 * (i + n));
+        c.back.style.setProperty('--o', 2 * (i + n) + 1);
+        if (mode === 'fold') {
+          var pair = addTo(page, 'pair');
+          pair.appendChild(c.front);
+          pair.appendChild(c.back);
+        } else page.appendChild(c.front);
+      });
+      fillRow(page, group.length, cols);
+      if (!i) page.appendChild(scalecheck);
+      if (mode === 'duplex') {
+        var backs = addTo(stage, 'page backs');
+        group.forEach(function (c) { backs.appendChild(c.back); });
+        fillRow(backs, group.length, cols);
+      }
+    }
+    listSheet();
+    cutButton.disabled = mode === 'fold' || !shown.length;
+    say(cutMsg, mode === 'fold' ? 'Not for fold & glue: choose “Front only” or “double-sided” as the print layout.' : '');
+    fit();
+  }
+
+  // ----- cut file -----
+  // The outlines of the cards on one page, for a cutting machine. Drawn in points (1/72 inch), the unit such
+  // programs assume. The small square lies 1/4 inch from the corner of the paper: that is where Cricut's program
+  // puts the top left corner of a design on its mat, so the outlines land where the cards are printed.
+  function cutFile() {
+    var wh = size.value.split(','), w = +wh[0], h = +wh[1], out = 2 * (BLEED + PAD);
+    var cols = Math.min(perRow(), shown.length), n = Math.min(perPage(), shown.length), rows = Math.ceil(n / cols);
+    var left = 12 + (186 - cols * (w + out)) / 2 + out / 2, top = 12 + out / 2;   // 12: the page margin
+    var A = 6.35, R = 3, K = R * 0.4477;   // corner radius, and where the handles of a quarter circle go
+    var wide = left + cols * (w + out) - out - A, high = top + rows * (h + out) - out - A;
+    var pt = function (mm) { return (mm * 72 / 25.4).toFixed(3); };
+    var at = function (x, y) { return pt(x) + ' ' + pt(y) + ' '; };
+    var d = 'M' + at(A, A) + 'L' + at(A + 1, A) + 'L' + at(A + 1, A + 1) + 'L' + at(A, A + 1) + 'Z';
+    for (var i = 0; i < n; i++) {
+      var x = left + (i % cols) * (w + out), y = top + Math.floor(i / cols) * (h + out), X = x + w, Y = y + h;
+      d += 'M' + at(x + R, y) + 'L' + at(X - R, y) + 'C' + at(X - K, y) + at(X, y + K) + at(X, y + R) +
+        'L' + at(X, Y - R) + 'C' + at(X, Y - K) + at(X - K, Y) + at(X - R, Y) +
+        'L' + at(x + R, Y) + 'C' + at(x + K, Y) + at(x, Y - K) + at(x, Y - R) +
+        'L' + at(x, y + R) + 'C' + at(x, y + K) + at(x + K, y) + at(x + R, y) + 'Z';
+    }
+    return {
+      name: 'keycard-cut-' + w + 'x' + h + '-' + n + (n === 1 ? '-card' : '-cards') + '.svg',
+      size: (wide / 10).toFixed(2) + ' × ' + (high / 10).toFixed(2) + ' cm (' +
+        (wide / 25.4).toFixed(3) + ' × ' + (high / 25.4).toFixed(3) + ' in)',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="' + pt(wide) + 'pt" height="' + pt(high) + 'pt" viewBox="' +
+        at(A, A) + pt(wide) + ' ' + pt(high) + '">\n<title>Cut lines for ' + n + (n === 1 ? ' key card' : ' key cards') +
+        ' of ' + w + ' × ' + h + ' mm on A4, as printed by keycard.html</title>\n' +
+        '<path fill="#8d8073" d="' + d.trim() + '"/>\n</svg>\n'
+    };
+  }
+
+  function saveCutFile() {
+    var file = cutFile(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([file.svg], { type: 'image/svg+xml' }));
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+    say(cutMsg, 'Saved as ' + file.name + '. In your cutting program it must measure ' + file.size +
+      '. Print with the settings as they are now.');
+  }
+
+  // ----- the sheet -----
+  function copy(el) {
+    var twin = el.cloneNode(true);
+    twin.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); });
+    return twin;
+  }
+
+  function say(where, text, bad) {
+    where.textContent = text;
+    where.classList.toggle('warn', !!bad);
+    where.hidden = !text;
+  }
+
+  function addToSheet() {
+    var text = keyText();
+    if (!text && !hand.checked) { say(addMsg, 'Type the key first, or tick the blank panel.', true); return; }
+    sheet.push({
+      front: copy(live.front), back: copy(live.back),
+      title: current.title, key: text, hand: hand.checked, count: text.replace(/[^A-Za-z0-9]/g, '').length
+    });
+    key.value = '';
+    render();
+    listSheet();
+    say(addMsg, 'Added – your sheet now holds ' + sheet.length + (sheet.length === 1 ? ' card' : ' cards') +
+      '. Type another key, or go back to “All cards” for a different item.');
+    key.focus();
+  }
+
+  function listSheet() {
+    var n = sheet.length, per = perPage(), pages = Math.ceil(n / per), queue = $('queue');
+    var cards = n + (n === 1 ? ' card' : ' cards'), inSheet = document.body.dataset.view === 'sheet';
+    queue.textContent = '';
+    sheet.forEach(function (c, i) {
+      var li = document.createElement('li'), text = document.createElement('div'), name = document.createElement('b');
+      var code = document.createElement('code'), remove = document.createElement('button');
+      name.textContent = c.title;
+      code.textContent = c.hand ? 'blank panel, key written by hand' : c.key;
+      text.appendChild(name);
+      text.appendChild(code);
+      if (!c.hand && c.count !== KEY_LENGTH) {
+        var warn = document.createElement('small');
+        warn.className = 'warn';
+        warn.textContent = c.count + (c.count === 1 ? ' character' : ' characters') + ', not ' + KEY_LENGTH + ' – check for a typo';
+        text.appendChild(warn);
+      }
+      remove.type = 'button';
+      remove.className = 'ghost';
+      remove.textContent = '×';
+      remove.title = 'Remove from the sheet';
+      remove.addEventListener('click', function () { sheet.splice(i, 1); arrange(); });
+      li.appendChild(text);
+      li.appendChild(remove);
+      queue.appendChild(li);
+    });
+    $('sheetInfo').textContent = n
+      ? cards + ' on ' + pages + (pages === 1 ? ' A4 page' : ' A4 pages') +
+        (layout.value === 'duplex' ? ', printed on both sides' : '') + '. This layout fits ' + per + ' cards on a page.'
+      : 'Nothing here yet. Open a card, type its key and press “Add to sheet”.';
+    document.querySelectorAll('.sheetlink').forEach(function (a) {
+      a.hidden = !n;
+      a.textContent = 'Your sheet: ' + cards + ' ›';
+    });
+    printButton.textContent = inSheet ? 'Print sheet' : 'Print card';
+    printButton.disabled = $('empty').disabled = inSheet && !n;
+  }
+
+  // ----- menu -----
+  function buildMenu() {
+    $('menuLogo').src = $('logo').src = images.logo;
+    var shelves = $('shelves');
+    CATEGORIES.forEach(function (cat) {
+      var shelf = document.createElement('section'), h = document.createElement('h2'), grid = document.createElement('div');
+      shelf.className = 'shelf';
+      grid.className = 'grid';
+      h.textContent = cat[1];
+      shelf.appendChild(h);
+      shelf.appendChild(grid);
+      PRODUCTS.forEach(function (p) {
+        if (p.category !== cat[0]) return;
+        var a = document.createElement('a'), img = document.createElement('img'), name = document.createElement('span');
+        a.className = 'tile';
+        a.href = '#' + p.key;
+        img.src = images.art[p.key];
+        img.alt = '';
+        name.textContent = p.title;
+        a.appendChild(img);
+        a.appendChild(name);
+        grid.appendChild(a);
+      });
+      shelves.appendChild(shelf);
+    });
+  }
+
+  function filterMenu() {
+    var q = search.value.trim().toLowerCase(), any = false;
+    document.querySelectorAll('.shelf').forEach(function (shelf) {
+      var shown = 0;
+      shelf.querySelectorAll('.tile').forEach(function (tile) {
+        var hit = tile.textContent.toLowerCase().indexOf(q) !== -1;
+        tile.hidden = !hit;
+        if (hit) shown++;
+      });
+      shelf.hidden = !shown;
+      any = any || shown > 0;
+    });
+    $('nomatch').hidden = any;
+  }
+
+  // ----- one card -----
+  function openCard(p) {
+    current = p;
+    $('cardTitle').textContent = p.title;
+    arts.forEach(function (img) { img.src = images.art[p.key]; });
+    card.classList.toggle('framed', p.layout === 'framed');
+    card.style.setProperty('--ar', p.w / p.h);
+    // a different item means a different key and different texts
+    key.value = '';
+    tag.value = p.tag;
+    steps.value = STEPS[p.kind].join('\n');
+    req.value = p.kind === 'game' ? NOTE_GAME : NOTE;
+    fine.value = FINE;
+    say(addMsg, '');
+    render();
+  }
+
+  // the address only ever holds the item name (#guild-wars-afterlife), #sheet or #help, never the key
+  function route() {
+    var want = decodeURIComponent(location.hash.slice(1));
+    var p = PRODUCTS.filter(function (x) { return x.key === want; })[0];
+    var view = p ? 'card' : want === 'sheet' ? 'sheet' : want.indexOf('help') === 0 ? 'help' : 'menu';
+    document.body.dataset.view = view;
+    document.title = p ? p.title + ' – Key Card' : TITLES[view];
+    if (view === 'help') {
+      // the guide leaves the card alone: "Back" returns to it with the key still typed in
+      (want !== 'help' && $(want) || document.body).scrollIntoView();
+    } else {
+      $('helpBack').href = location.hash || '#';
+      window.scrollTo(0, 0);
+      if (!p) {
+        current = null;
+        key.value = '';
+        render();
+      } else if (p !== current) openCard(p);
+    }
+    arrange();
+  }
+
+  // called from the last lines of this file, where the pictures are stored
+  window.setImages = function (all) {
+    images = all;
+    buildMenu();
+    route();
+  };
+
+  [key, label, tag, steps, req, fine].forEach(function (el) { el.addEventListener('input', render); });
+  [auto, hand].forEach(function (el) { el.addEventListener('change', render); });
+  [size, layout, corners].forEach(function (el) { el.addEventListener('change', arrange); });
+  key.addEventListener('input', function () { say(addMsg, ''); });
+  search.addEventListener('input', filterMenu);
+  window.addEventListener('hashchange', route);
+  window.addEventListener('resize', fit);
+  window.addEventListener('load', fit);
+  // the sheet is lost on leaving or reloading the page, so ask first
+  window.addEventListener('beforeunload', function (e) { if (sheet.length) { e.preventDefault(); e.returnValue = ''; } });
+  [printButton, $('printHelp')].forEach(function (el) { el.addEventListener('click', function () { window.print(); }); });
+  cutButton.addEventListener('click', saveCutFile);
+  $('add').addEventListener('click', addToSheet);
+  $('clear').addEventListener('click', function () { key.value = ''; say(addMsg, ''); render(); key.focus(); });
+  $('empty').addEventListener('click', function () {
+    if (confirm('Take every card off the sheet?')) { sheet.length = 0; arrange(); }
+  });
+
+  // some browsers restore form fields on reload – make sure a key never comes back that way
+  key.value = '';
+})();
+</script>
+
+<!-- All pictures, stored inside this file so it works on its own. Keep these as the last lines. -->
+<script>
+setImages({
+logo: "__LOGO__",
+art: {
+__ART__
+}});
+</script>
+</body>
+</html>
